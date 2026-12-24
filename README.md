@@ -43,5 +43,7 @@
 
 ## 実行方法
 
+### 1. ノードの起動
+
 ```bash
 $ ros2 run wind_flight_advisor wind_advisor
