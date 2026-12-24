@@ -136,4 +136,4 @@ data: GO (wind=2.00 m/s, head=2.00 m/s)
 ## ライセンス
 
 - このソフトウェアパッケージは, 3 条項 BSD ライセンスの下, 再頒布および使用が許可されます.
-- © 2026 Kenma Taniguchi
+- © 2026 Kenshin Taniguchi
