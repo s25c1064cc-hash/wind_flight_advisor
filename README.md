@@ -2,17 +2,18 @@
 
 ![ROS 2 Test](https://github.com/s25c1064cc-hash/wind_flight_advisor/actions/workflows/test.yml/badge.svg)
 
-風速, 風向, 気温, 気圧をサブスクライブし, 人力飛行機・軽飛行向けの向かい風成分, 横風成分, 密度高度, 飛行可否の判定結果をパブリッシュする ROS 2 パッケージです.
+風速, 風向, 気温, 気圧を参照し, 人力飛行機・軽飛行向けの向かい風成分, 横風成分, 密度高度, 飛行可否の判定結果を出力します
+鳥人間コンテストなどで使用される人力飛行機などを想定しています。
 
-## 概要・用語解説
+## 用語解説
 
-- **向かい風成分 (Headwind)**: 滑走・飛行方向に対して正面から吹く風の成分 (m/s) です. 追い風の場合は負の値として表されます. 離着陸時の対気速度の確保に影響します.
-- **横風成分 (Crosswind)**: 滑走・飛行方向に対して直角に吹く風の成分 (m/s) です. 機体が横へ流される原因となるため, 絶対値で評価します.
-- **密度高度 (Density Altitude)**: 現在の気温と気圧を, 国際標準大気 (ISA) における高度に換算した値 (m) です. 気温が高い・気圧が低いほど密度高度は上がり, 空気が薄くなるため揚力や推進効率が低下します.
+- **向かい風成分: 滑走・飛行方向に対して正面から吹く風の成分 (m/s) です. 翼型からうみだせる揚力に影響を与える成分であり、機体が飛行することができるかを判断する大きな要因です
+- **横風成分: 滑走・飛行方向に対して直角に吹く風の成分 (m/s) です. 機体の横滑りの原因となるため, 絶対値で評価します.
+- **密度高度: 現在の気温と気圧を, 国際標準大気 (ISA) における高度に換算した値です. 気温が高い・気圧が低いほど密度高度は上がり, 空気が薄くなるため揚力や推進効率が低下します.
 
-## 風成分と密度高度の計算方法
+## 風の成分と密度高度の計算方法について
 
-- **風成分の計算**: 滑走・飛行方向 `runway_heading_deg` (既定値: `0.0` deg) と風向 `wind_direction` (deg) の相対角度を `θ = wind_direction - runway_heading_deg` とし, 以下の式で算出します.
+- **成分の計算**: 滑走・飛行方向 `runway_heading_deg` (既定値: `0.0` deg) と風向 `wind_direction` (deg) の相対角度を `θ = wind_direction - runway_heading_deg` とし, 以下の式で計算します.
   - 向かい風成分: `headwind = wind_speed × cos(θ)`
   - 横風成分: `crosswind = |wind_speed × sin(θ)|`
 - **密度高度の近似計算**: 気圧 `P` (hPa) と気温 `T` (degC) から, 気圧高度 `PA` と標準大気温度 `ISA` を求めて算出します.
@@ -25,23 +26,24 @@
 | 判定 | 条件 | 意味・目安 |
 | --- | --- | --- |
 | `NO-GO` | 風速 `5.0` m/s 以上, 横風 `3.0` m/s 以上, または向かい風 `-1.5` m/s 未満 | 飛行を見合わせる強風・横風・追い風条件 |
+（風速 `5.0` m/s 以上は鳥人間コンテストで実際に採用されている飛行判断基準であり大会をイメージした判断装置として規定しました．）
 | `CAUTION` | 風速 `3.0` m/s 以上, 横風 `1.5` m/s 以上, または向かい風 `0.0` m/s 未満 | 風況に注意が必要な条件 |
 | `GO` | 上記以外 | 比較的穏やかで飛行に適した風況条件 |
 
-## 入力データの想定元
+## 想定される入力データ
 
 本ノードはプログラム内に外部通信処理や実機ドライバを含めず, ROS 2 のトピック経由で数値を受け取ります. 主に以下のようなデータ元を想定しています.
 
 - **コマンドによる手動送信**: `ros2 topic pub` でテスト用の気象値を渡す
 - **別ノードからの配信**: 風速計・気圧計・温度計などのセンサドライバノードや, 気象データ取得ノードと接続して連続入力する
-
+（出力結果は1秒ごとに更新されるためライブ的に判断することが可能です。そのためには継続的に入力を得ることができるノードの使用が必要となります）
 ※ 起動直後など, 各トピックをまだ受信していない状態では既定値 (風速 `0.0` m/s, 風向 `0.0` deg, 気温 `15.0` degC, 気圧 `1013.25` hPa) を使用して計算します.
 
-## ノードとトピック
+## ノードとトピックについて
 
 ### `wind_advisor`
 
-入力された気象データから風速成分と密度高度を算出し, 1 秒ごとに各結果と飛行可否を配信します.
+入力された気象データから風速成分と密度高度を算出し, 1 秒ごとに各結果と飛行可否を更新します.
 
 #### サブスクライブするトピック
 
@@ -68,15 +70,16 @@
 ## 使い方
 
 ### 1. ノードの起動
+（コピーしてそのまま使用できるように$ の記載を省いております）
 
 ```bash
-$ ros2 run wind_flight_advisor wind_advisor
+ ros2 run wind_flight_advisor wind_advisor
 ```
 
 滑走路や飛行コースの向きを指定して起動する場合は, パラメータを渡します (例: `90.0` deg 方向).
 
 ```bash
-$ ros2 run wind_flight_advisor wind_advisor --ros-args -p runway_heading_deg:=90.0
+ ros2 run wind_flight_advisor wind_advisor --ros-args -p runway_heading_deg:=90.0
 ```
 
 ### 2. 出力の確認
@@ -84,7 +87,7 @@ $ ros2 run wind_flight_advisor wind_advisor --ros-args -p runway_heading_deg:=90
 別のターミナルで出力トピックを監視します.
 
 ```bash
-$ ros2 topic echo /flight/advice
+ ros2 topic echo /flight/advice
 ```
 
 向かい風成分, 横風成分, 密度高度を確認する場合は, トピック名をそれぞれ `/flight/headwind`, `/flight/crosswind`, `/flight/density_altitude` に変更します.
@@ -94,10 +97,10 @@ $ ros2 topic echo /flight/advice
 さらに別のターミナルから気象データを送信します.
 
 ```bash
-$ ros2 topic pub --once /wind/speed std_msgs/msg/Float64 "{data: 2.0}"
-$ ros2 topic pub --once /wind/direction std_msgs/msg/Float64 "{data: 0.0}"
-$ ros2 topic pub --once /env/temperature std_msgs/msg/Float64 "{data: 15.0}"
-$ ros2 topic pub --once /env/pressure std_msgs/msg/Float64 "{data: 1013.25}"
+ ros2 topic pub --once /wind/speed std_msgs/msg/Float64 "{data: 2.0}"
+ ros2 topic pub --once /wind/direction std_msgs/msg/Float64 "{data: 0.0}"
+ ros2 topic pub --once /env/temperature std_msgs/msg/Float64 "{data: 15.0}"
+ ros2 topic pub --once /env/pressure std_msgs/msg/Float64 "{data: 1013.25}"
 ```
 
 出力例 (`/flight/advice`):
@@ -109,9 +112,9 @@ data: GO (wind=2.00 m/s, head=2.00 m/s)
 ## 注意事項
 
 - 密度高度は国際標準大気 (ISA) に基づく近似計算であり, 湿度や局所的な気圧変化は考慮していません.
-- 本パッケージの判定結果は参考値です. 実際の飛行判断は気象情報や機体条件を踏まえて行ってください.
+- 判定結果は参考値です. 実際の飛行判断は気象情報や機体条件を踏まえて行ってください.
 
-## 異常値・境界値の扱い
+## 想定されていない数値入力の対応について
 
 ノード起動中に想定外の値が入力された場合, クラッシュさせずに以下のように処理します.
 
